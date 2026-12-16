@@ -1,0 +1,13 @@
+# Content folders are open to everyone and merge automatically once checks pass.
+# Everything else needs a maintainer's review.
+*                 @TheDevChopra
+/.github/         @TheDevChopra
+/scripts/         @TheDevChopra
+/knowledge/
+/ideas/
+/projects/
+/prompts/
+/tools/
+/learn/
+/showcase/
+/assets/

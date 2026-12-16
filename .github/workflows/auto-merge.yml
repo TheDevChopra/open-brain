@@ -1,0 +1,45 @@
+# Content-only pull requests merge themselves once the "check" job passes.
+#
+# Safety: this runs with a write token, so it NEVER checks out or runs code from the pull request.
+# It only reads the list of changed files through the API. Anything touching .github/, scripts/
+# or root files waits for a maintainer (see CODEOWNERS).
+#
+# Repo settings this needs: "Allow auto-merge" on, and a branch rule on main that requires the
+# "content" status check and blocks force pushes.
+name: auto-merge
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  enable:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Only content folders changed?
+        id: scope
+        run: |
+          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          count=$(echo "$files" | grep -c . || true)
+          echo "$files"
+          if [ "$count" -ge 100 ] || [ "$count" -eq 0 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if echo "$files" | grep -vqE '^(knowledge|ideas|projects|prompts|tools|learn|showcase|assets)/'; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Enable auto-merge
+        if: steps.scope.outputs.ok == 'true'
+        run: |
+          gh pr merge "$PR" --repo "$REPO" --auto --squash
+          gh pr edit "$PR" --repo "$REPO" --add-label auto-merge || true
+      - name: Explain why not
+        if: steps.scope.outputs.ok != 'true'
+        run: |
+          gh pr edit "$PR" --repo "$REPO" --add-label needs-maintainer || true
